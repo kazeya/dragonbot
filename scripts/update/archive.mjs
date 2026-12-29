@@ -5,8 +5,8 @@ import {contained,sha256} from '../setup/files.mjs';
 
 const sourceList='scripts/source-files.json',receipt='app/release.json';
 const marker='local/github-source.json';
-const required=['package.json','package-lock.json','desktop/panel.ps1','src/bridge.mjs',
-  'scripts/update.mjs','scripts/update.ps1'];
+const required=['package.json','package-lock.json','desktop/panel.xaml','desktop/Panel.cs','desktop/Launcher.cs',
+  'assets/astra.ico','src/bridge.mjs','scripts/update.mjs','scripts/windows.cmd','scripts/setup/runtime.mjs','scripts/build-launcher.mjs'];
 const sourceRoot=new Set(['.gitattributes','.gitignore','README.md','LICENSE','config.example.json',
   'package.json','package-lock.json','安装环境.cmd','启动 DragonBot.cmd','更新 DragonBot.cmd']);
 const portableRoot=new Set(['先读我.txt','启动 DragonBot.cmd','安装可选组件.cmd','更新 DragonBot.cmd']);

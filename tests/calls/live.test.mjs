@@ -117,7 +117,7 @@ test('preview, replay protection, private artwork and strict application surface
   assert.match(script,/remember:\$\('remember'\)\.checked/);
   assert.doesNotMatch(script,/日语加速版|已就绪|唤醒日语声线|本机预热|视频直连|通过 WebRTC|视频费率/);
   assert.ok(!doc.includes(g.token)&&!doc.includes('private note')&&!doc.includes('this-should-never-leave'));
-  for(const p of ['/panel.ps1','/memory.mjs','/../bridge.mjs','/astro-ns.jpg','/astra-ns.jpg','/api/session','/status.json','/live.html','/%2e%2e/%2fvault.mjs'])
+  for(const p of ['/Panel.cs','/panel.xaml','/DragonBot.exe','/memory.mjs','/../bridge.mjs','/astro-ns.jpg','/astra-ns.jpg','/api/session','/status.json','/live.html','/%2e%2e/%2fvault.mjs'])
     assert.equal((await fetch(g.origin+p)).status,404);
   assert.equal((await g.post('art',{token:'bad'})).status,410);
   const art=await g.post('art',{token:g.token});

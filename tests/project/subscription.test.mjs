@@ -5,9 +5,7 @@ import {PassThrough} from 'node:stream';
 import {readFileSync,existsSync} from 'node:fs';
 import {randomBytes} from 'node:crypto';
 import {runInNewContext} from 'node:vm';
-import {spawnSync} from 'node:child_process';
 import {setTimeout as wait} from 'node:timers/promises';
-import {projectRoot} from '../../src/paths.mjs';
 import {createAuxReactions} from '../../src/calls/aux-reaction.mjs';
 import {reactionFeed} from '../../src/calls/reply-cues.mjs';
 import {parseCompanion,installCompanion,chatLabel,contextPolicy} from '../../src/companion.mjs';
@@ -21,7 +19,6 @@ import {liveCaption} from '../../src/chat/model.mjs';
 import {connectSubscription,subscriptionSight,voiceSetup} from '../../src/subscription/voice.mjs';
 import {createCalls} from '../../src/calls/live.mjs';
 import {liveConversation} from '../../src/calls/live-japanese.mjs';
-import {nativeMenu} from '../../src/calls/native-voice.mjs';
 
 const token=()=>randomBytes(24).toString('hex');
 const picture='data:image/jpeg;base64,/9j/2Q==';
@@ -560,12 +557,3 @@ test('the subscription relay enforces the configured fastest interval per sharin
     ctrl.abort();
   }
 });
-
-test('WPF can switch and restore one profile, validate a login and save a new keyless account',
-  {skip:process.platform!=='win32'},()=>{
-    const command="$menu='"+JSON.stringify(nativeMenu({},[]))+"'|ConvertFrom-Json; "+
-      "& ([ScriptBlock]::Create([IO.File]::ReadAllText((Resolve-Path 'tests/support/subscription-panel.ps1').Path)))";
-    const result=spawnSync('powershell.exe',['-NoLogo','-NoProfile','-NonInteractive','-STA','-EncodedCommand',Buffer.from(command,'utf16le').toString('base64')],
-      {encoding:'utf8',windowsHide:true,timeout:18000,cwd:projectRoot});
-    assert.equal(result.status,0,result.stderr);
-  });

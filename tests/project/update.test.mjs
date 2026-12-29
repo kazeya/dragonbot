@@ -7,6 +7,7 @@ import {zipSync} from 'fflate';
 import {sha256} from '../../scripts/setup/files.mjs';
 import {update,stageDependencies} from '../../scripts/update.mjs';
 import {applyArchive,installation,planArchive,unpack,workspace} from '../../scripts/update/archive.mjs';
+import {updateLease,withUpdateLock} from '../../scripts/update/lock.mjs';
 import {commands,gitUpdate} from '../../scripts/update/git.mjs';
 import {github,newer,sourceBranch} from '../../scripts/update/github.mjs';
 
@@ -28,9 +29,14 @@ function fixture(portable,version=old,extra={}){
   const files={'启动 DragonBot.cmd':'launch','更新 DragonBot.cmd':'update',
     [prefix+'package.json']:JSON.stringify(pkg),
     [prefix+'package-lock.json']:JSON.stringify({packages:{'':pkg}}),
-    [prefix+'desktop/panel.ps1']:'panel '+version,
+    [prefix+'desktop/Panel.cs']:'panel '+version,
     [prefix+'src/bridge.mjs']:'bridge '+version,
-    [prefix+'scripts/update.ps1']:'shell',
+    [prefix+'desktop/Launcher.cs']:'app',
+    [prefix+'desktop/panel.xaml']:'markup',
+    [prefix+'assets/astra.ico']:'icon',
+    [prefix+'scripts/setup/runtime.mjs']:'runtime',
+    [prefix+'scripts/windows.cmd']:'windows',
+    [prefix+'scripts/build-launcher.mjs']:'build',
     [prefix+'scripts/update.mjs']:'module',
     ...extra};
   if(portable){
@@ -84,7 +90,7 @@ test('source ZIP saves previous files once and subsequently refuses to replace l
   const root=temp(t),files=fixture(false),after=fixture(false,next);
   const own={'local/config.json':'personal','local/prompts/人格设定.md':'mine','node_modules/keep':'installed'};
   write(root,{...files,...own});
-  const opts={log,client:apiFor(after),approve:ok};
+  const opts={log,client:apiFor(after),approve:ok,prepare:()=>[]};
   assert.equal(await update(root,{...opts,check:true}),'available');
   unchanged(root,{...files,...own});
   assert.equal(await update(root,opts),'updated');
@@ -94,9 +100,9 @@ test('source ZIP saves previous files once and subsequently refuses to replace l
   assert.equal(JSON.parse(readFileSync(join(root,'local/github-source.json'))).revision,sha);
   assert.equal(await update(root,opts),'current');
   unchanged(root,{...after,...own});
-  put(root,'desktop/panel.ps1','edited by user');
+  put(root,'desktop/Panel.cs','edited by user');
   await assert.rejects(update(root,opts),/有改动/);
-  assert.equal(readFileSync(join(root,'desktop/panel.ps1'),'utf8'),'edited by user');
+  assert.equal(readFileSync(join(root,'desktop/Panel.cs'),'utf8'),'edited by user');
   assert.deepEqual(readdirSync(store),[backup]);
 });
 test('wrong platform, release number, file hashes and partial manifests are rejected',t=>{
@@ -159,7 +165,7 @@ test('write error or changes during validation undo all earlier replacements',t=
 test('optional memory engine stays optional and version-only bumps need no npm request',t=>{
   const root=temp(t),work=workspace(root);
   write(root,{...fixture(false),'node_modules/keep':'ok'});
-  const files=new Map(Object.entries(fixture(false,next)));
+  const files=new Map([['package-lock.json',fixture(false,next)['package-lock.json']]]);
   files.set('src/memory/engine/package-lock.json','{}');
   try{assert.deepEqual(stageDependencies(root,files,work),[]);}finally{work.close();}
 });
@@ -260,10 +266,43 @@ test('a real isolated Git fast-forward preserves private data, refuses dirty wor
     return [];
   }}),'updated');
   assert.ok(staged);
+  put(upstream,'desktop/Settings.cs','original');
+  put(upstream,'desktop/panel.xaml','window');
+  commit(remote);
+  const prepared=[];
+  const prepare=(_,files)=>{
+    prepared.push([...files.keys()].sort());
+    assert.deepEqual(files.get('desktop/Launcher.cs'),launcher);
+    assert.deepEqual(files.get('assets/astra.ico'),icon);
+    assert.equal(String(files.get('desktop/panel.xaml')),'window');
+    return [];
+  };
+  assert.equal(await update(root,{...opts,prepare}),'updated');
+  renameSync(join(upstream,'desktop/Settings.cs'),join(upstream,'desktop/Options.cs'));
+  commit(remote);
+  assert.equal(await update(root,{...opts,prepare}),'updated');
+  assert.deepEqual(prepared,['Settings','Options'].map(name=>['assets/astra.ico','desktop/Launcher.cs','desktop/'+name+'.cs','desktop/panel.xaml']));
   put(upstream,'README.md','upstream commit');
   commit(remote);
   put(root,'README.md','local commit');
   commit(local);
   await assert.rejects(update(root,opts),/分叉/);
   unchanged(root,{'README.md':'local commit','local/settings':'private'});
+});
+
+test('desktop updater releases its lock on errors, respects running older versions and rejects concurrent access',async t=>{
+  const folder=temp(t),opts={folder};
+  const lock=await updateLease(folder);
+  try{
+    await assert.rejects(withUpdateLock(assert.fail,opts),/仍在运行/);
+  }finally{lock();}
+  await assert.rejects(withUpdateLock(()=>{throw Error('fixture failure');},opts),/fixture failure/);
+  put(folder,'status.json','\uFEFF'+JSON.stringify({pid:process.pid,phase:'online'}));
+  await assert.rejects(withUpdateLock(assert.fail,opts),/仍在运行/);
+  put(folder,'status.json',JSON.stringify({pid:process.pid,phase:'stopped'}));
+  assert.equal(await withUpdateLock(async()=>'OK',opts),'OK');
+  put(folder,'status.json',JSON.stringify({pid:2147483647,phase:'online'}));
+  assert.equal(await withUpdateLock(async()=>'stale',opts),'stale');
+  linkSync(join(folder,'desktop.lock'),join(folder,'unexpected-link'));
+  await assert.rejects(updateLease(folder),/更新锁文件异常/);
 });

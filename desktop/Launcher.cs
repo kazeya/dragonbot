@@ -1,90 +1,116 @@
-// The Windows GUI runs on this process's STA. The panel still owns its
-// dispatcher, single-instance guard, notification icon and worker lifetimes.
 using System;
 using System.IO;
-using System.Management.Automation;
-using System.Management.Automation.Runspaces;
 using System.Reflection;
 using System.Threading;
-using System.Windows.Forms;
+using System.Windows;
+using System.Windows.Threading;
 
 [assembly: AssemblyTitle("DragonBot")]
 [assembly: AssemblyDescription("DragonBot 桌面面板")]
 [assembly: AssemblyProduct("DragonBot")]
 [assembly: AssemblyVersion("2.2.0.0")]
 
-internal static class Launcher
+namespace DragonBot
 {
-    [STAThread]
-    private static int Main(string[] args)
+    internal static class Launcher
     {
-        bool check = args.Length == 1 && args[0] == "--check";
-        bool background = args.Length == 1 &&
-            String.Equals(args[0], "--background", StringComparison.OrdinalIgnoreCase);
-        if (args.Length != 0 && !background && !check) return 2;
-
-        try
+        [STAThread]
+        static int Main(string[] args)
         {
-            string root = AppDomain.CurrentDomain.BaseDirectory;
-            string app = Path.Combine(root, "app");
-            bool portable = !Directory.Exists(Path.Combine(root, "desktop")) &&
-                File.Exists(Path.Combine(app, "runtime", "portable.json"));
-            if (!portable) app = root;
-            string desktop = Path.Combine(app, "desktop");
-            string entry = Path.Combine(desktop, portable ? "portable.ps1" : "panel.ps1");
-            if (!File.Exists(entry) || !File.Exists(Path.Combine(desktop, "panel.ps1")) ||
-                !File.Exists(Path.Combine(desktop, "panel.xaml")))
-                throw new FileNotFoundException("找不到桌面面板。请完整解压压缩包，保留 DragonBot.exe 和旁边的文件夹。");
-
-            Directory.SetCurrentDirectory(app);
-            Environment.SetEnvironmentVariable("NODE_OPTIONS", null);
-            Environment.SetEnvironmentVariable("NODE_PATH", null);
-            Environment.SetEnvironmentVariable("ASTRA_QQ_DIR", desktop);
-            Environment.SetEnvironmentVariable("ASTRA_QQ_BACKGROUND", background ? "yes" : null);
-            RunPanel(entry, check);
-            return 0;
-        }
-        catch (Exception ex)
-        {
-            if (check) Console.Error.WriteLine(ex.GetBaseException().Message);
-            else MessageBox.Show("无法启动 DragonBot。" + Environment.NewLine +
-                ex.GetBaseException().Message, "DragonBot", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            return 1;
-        }
-    }
-
-    private static void RunPanel(string entry, bool check)
-    {
-        // No shell command line, user profile or PowerShell child process.
-        // UseCurrentThread keeps WPF callbacks on the same STA as the script.
-        using (Runspace session = RunspaceFactory.CreateRunspace())
-        {
-            session.ApartmentState = ApartmentState.STA;
-            session.ThreadOptions = PSThreadOptions.UseCurrentThread;
-            session.Open();
-            using (PowerShell panel = PowerShell.Create())
+            bool check = args.Length == 1 && args[0] == "--check";
+            bool background = args.Length == 1 && string.Equals(args[0],"--background",StringComparison.OrdinalIgnoreCase);
+            if (args.Length > 0 && !check && !background) return 2;
+            try
             {
-                panel.Runspace = session;
-                string code = File.ReadAllText(entry);
+                Environment.SetEnvironmentVariable("NODE_OPTIONS",null);
+                Environment.SetEnvironmentVariable("NODE_PATH",null);
+                string root = Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory);
+                bool portable = !Directory.Exists(Path.Combine(root,"desktop")) &&
+                    File.Exists(Path.Combine(root,"app","runtime","portable.json"));
+                string app = portable ? Path.Combine(root,"app") : root;
+                if (!File.Exists(Path.Combine(app,"desktop","panel.xaml")))
+                    throw new FileNotFoundException("找不到桌面面板。请完整解压压缩包，保留 DragonBot.exe 和旁边的文件夹。");
+                Directory.SetCurrentDirectory(app);
+
+                // --check binds the actual XAML and handlers, without a profile,
+                // mutex, tray, network connection or worker.
                 if (check)
                 {
-                    // Read-only smoke check. Do not open a profile, run a worker
-                    // or signal another instance on the same Windows desktop.
-                    ScriptBlock.Create(code);
-                    panel.AddScript(@"$ErrorActionPreference = 'Stop'
-                        Add-Type -AssemblyName PresentationFramework
-                        $root = $env:ASTRA_QQ_DIR
-                        [void][scriptblock]::Create([IO.File]::ReadAllText((Join-Path $root 'panel.ps1')))
-                        $w = [Windows.Markup.XamlReader]::Parse([IO.File]::ReadAllText((Join-Path $root 'panel.xaml')))
-                        $w.Close()");
+                    using (var probe = new Panel(app,null,portable,true)) probe.Check();
+                    return 0;
                 }
-                else panel.AddScript(code);
-                panel.Invoke();
-                // The panel handles recoverable errors (e.g. a missing optional
-                // environment variable) itself. Terminating errors throw above.
-                if (check && panel.Streams.Error.Count > 0)
-                    throw new InvalidOperationException(panel.Streams.Error[0].ToString());
+                string data = portable ? Path.Combine(root,"用户数据") :
+                    Path.Combine(Environment.GetEnvironmentVariable("LOCALAPPDATA") ??
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"AstraQQ");
+                if (portable) PreparePortable(root,app,data);
+                Directory.CreateDirectory(data);
+                string suffix = portable ? "_" + Panel.Hash(Panel.Utf8.GetBytes(Path.GetFullPath(data).ToUpperInvariant())).ToUpperInvariant() : "";
+                using (var open = new EventWaitHandle(false,EventResetMode.AutoReset,@"Local\AstraQQ_Open_v1"+suffix))
+                using (var guard = new Mutex(false,@"Local\AstraQQ_Private_v1"+suffix))
+                {
+                    bool acquired;
+                    try { acquired = guard.WaitOne(0); } catch (AbandonedMutexException) { acquired = true; }
+                    if (!acquired) { if (!background) open.Set(); return 0; }
+                    try
+                    {
+                        // Shared with the source updater. An open handle prevents a
+                        // concurrent update even if either process exits abruptly.
+                        using (var lease = DesktopLease(data))
+                        using (var panel = new Panel(app,data,portable,background)) panel.Run(open);
+                    }
+                    finally { guard.ReleaseMutex(); }
+                }
+                return 0;
             }
+            catch (Exception ex)
+            {
+                if (check)
+                {
+                    using (var error = new StreamWriter(Console.OpenStandardError(),Panel.Utf8))
+                        error.WriteLine(ex.GetBaseException().Message);
+                }
+                else MessageBox.Show("无法启动 DragonBot。" + Environment.NewLine + ex.GetBaseException().Message,
+                    "DragonBot",MessageBoxButton.OK,MessageBoxImage.Error);
+                return 1;
+            }
+        }
+
+        internal static FileStream DesktopLease(string data)
+        {
+            string path = Path.Combine(data,"desktop.lock");
+            try
+            {
+                if (File.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                    throw new InvalidDataException("锁文件异常。");
+                return new FileStream(path,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
+            }
+            catch (IOException) { throw new IOException("正在更新或程序已打开。请稍后再试。"); }
+        }
+
+        static void PreparePortable(string root, string app, string data)
+        {
+            var build = Obj.Parse(File.ReadAllText(Path.Combine(app,"runtime","portable.json")));
+            if (build.I("format") != 1 || (build.S("edition") != "lite" && build.S("edition") != "full") ||
+                build.O("required").Count == 0) throw new InvalidDataException("绿色版清单不完整，请检查下载的文件。");
+            foreach (var part in build.O("required"))
+            {
+                var name = part.Key;
+                if (!name.StartsWith("app/",StringComparison.Ordinal) || name.Contains(":") || name.Contains("\\") ||
+                    name.Contains("..")) throw new InvalidDataException("组件路径无效。");
+                var file = new FileInfo(Path.Combine(root,name));
+                if (!file.Exists || file.Length != Convert.ToInt64(part.Value))
+                    throw new InvalidDataException("未完整解压或文件已改变。请把原包解压到较短的新目录，保留原来的「用户数据」。\n"+name);
+            }
+            try
+            {
+                var folder = Directory.CreateDirectory(data);
+                if ((folder.Attributes & FileAttributes.ReparsePoint) != 0) throw new IOException();
+                using (new FileStream(Path.Combine(data,Path.GetRandomFileName()),FileMode.CreateNew,FileAccess.Write,FileShare.None,1,FileOptions.DeleteOnClose))
+                {}
+            }
+            catch { throw new IOException("无法写入「用户数据」。请把 DragonBot 整个文件夹放到自己可写的磁盘目录。"); }
+            Environment.SetEnvironmentVariable("PATH",Path.Combine(app,"runtime")+";"+Path.Combine(app,"local","bin")+";"+
+                Environment.GetEnvironmentVariable("PATH"));
         }
     }
 }

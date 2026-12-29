@@ -7,59 +7,55 @@ from archive import BUFFER, FULL, windows_text
 from payload import digest
 
 
-def joiner(pieces,finalhash):
-    ps="""$ErrorActionPreference='Stop';
-    $dir=[IO.Path]::GetFullPath($env:DB_PACK_DIR);
-    $name='DragonBot-Win64-Portable.zip';
-    $zip=Join-Path $dir $name;
-    $whole='@HASH@';
-    $parts='@PARTS@'.Split(',');
-    if(Test-Path -LiteralPath $zip){
-      $test=[Security.Cryptography.SHA256]::Create();$existing=[IO.File]::OpenRead($zip);
-      try{$digest=[BitConverter]::ToString($test.ComputeHash($existing)).Replace('-','')}finally{$test.Dispose();$existing.Dispose()};
-      if($digest -eq $whole){Write-Host '已存在校验正确的完整压缩包。请直接解压。';exit 0};
-      throw '目标文件已存在且校验不同，未覆盖。请先移走已有 ZIP。'
-    };
-    foreach($i in 1..$parts.Length){
-      $file=$name+'.'+$i.ToString('D3');
-      if(-not [IO.File]::Exists((Join-Path $dir $file))){throw ('缺少分卷 '+$file+'，请把所有文件放在同一目录。')}
-    };
-    $tmp=Join-Path $dir ('.dragonbot-'+[guid]::NewGuid().ToString('N')+'.part');
-    $buf=New-Object byte[] 4194304;
-    $sum=[Security.Cryptography.IncrementalHash]::CreateHash([Security.Cryptography.HashAlgorithmName]::SHA256);
-    $stream=[IO.File]::Open($tmp,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None);
-    try{
-      foreach($i in 1..$parts.Length){
-        $file=$name+'.'+$i.ToString('D3');
-        Write-Host ('正在合并与校验 '+$i+' / '+$parts.Length+'    '+$file);
-        $one=[Security.Cryptography.IncrementalHash]::CreateHash([Security.Cryptography.HashAlgorithmName]::SHA256);
-        $src=[IO.File]::OpenRead((Join-Path $dir $file));
-        try{
-          while(($n=$src.Read($buf,0,$buf.Length)) -gt 0){
-            $one.AppendData($buf,0,$n);
-            $sum.AppendData($buf,0,$n);
-            $stream.Write($buf,0,$n)
-          };
-          if([BitConverter]::ToString($one.GetHashAndReset()).Replace('-','') -ne $parts[$i-1]){throw ('分卷校验失败，请重新下载 '+$file)}
-        }finally{$one.Dispose();$src.Dispose()}
-      };
-      $stream.Dispose();
-      if([BitConverter]::ToString($sum.GetHashAndReset()).Replace('-','') -ne $whole){throw '合并校验失败。'};
-      [IO.File]::Move($tmp,$zip);
-      Write-Host '合并完成，SHA-256 校验通过。请解压下面的文件。' -ForegroundColor Green;
-      Write-Host $zip
-    }finally{
-      $sum.Dispose();$stream.Dispose();
-      if([IO.File]::Exists($tmp)){[IO.File]::Delete($tmp)}
-    }"""
-    ps="try{\n"+ps+"\n}catch{Write-Host $_.Exception.Message -ForegroundColor Red;exit 1}"
-    ps=ps.replace('@PARTS@',','.join(pieces)).replace('@HASH@',finalhash)
-    if '"' in ps or '%' in ps or len(ps.encode('utf8')) >= 7500: raise ValueError("合并命令过长或字符不安全")
-    lines=['@echo off','setlocal DisableDelayedExpansion','for /f "tokens=2 delims=:" %%G in (\'chcp\') do set "DB_CP=%%G"','chcp 65001 >nul','set "DB_PACK_DIR=%~dp0"','"%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -NoLogo -NoProfile -Command ^']
-    lines += ['  "'+l.strip()+'" ^' for l in ps.splitlines()]
-    lines[-1]=lines[-1][:-2]
-    lines+=['set "rc=%ERRORLEVEL%"','if defined DB_CP chcp %DB_CP% >nul','pause','exit /b %rc%']
-    return ('\r\n'.join(lines)+'\r\n').encode('utf8')
+def joiner(pieces, finalhash):
+    # No installed runtime is required to assemble the first ZIP. The filenames
+    # are fixed, and every interpolated digest is exactly 64 hex digits.
+    if not 1 <= len(pieces) <= 60 or any(
+            len(h) != 64 or set(h.lower()) - set('0123456789abcdef') for h in [*pieces, finalhash]):
+        raise ValueError('分卷或校验值异常')
+    names = [FULL+'.%03d' % (i+1) for i in range(len(pieces))]
+    inputs = '+'.join('"'+name+'"' for name in names)
+    checks = '\n'.join(f'call :check "{name}" {sha} || goto failed' for name, sha in zip(names, pieces))
+    script = fr'''@echo off
+setlocal EnableExtensions DisableDelayedExpansion
+cd /d "%~dp0" || exit /b 1
+for /f "tokens=2 delims=:" %%G in ('chcp') do set "DB_CP=%%G"
+chcp 65001 >nul
+set "rc=1"
+set "draft="
+if exist "{FULL}" goto existing
+echo 正在校验分卷…
+{checks}
+set "draft=.DragonBot-%RANDOM%-%RANDOM%-%RANDOM%.tmp"
+if exist "%draft%" goto finish
+echo 正在合并，请保持窗口打开…
+copy /b /y {inputs} "%draft%" >nul || goto failed
+call :check "%draft%" {finalhash} || goto failed
+ren "%draft%" "{FULL}" || goto failed
+echo 合并完成，SHA-256 校验通过。请解压 {FULL}
+set "rc=0"
+goto finish
+
+:existing
+call :check "{FULL}" {finalhash} || goto finish
+echo 已存在校验正确的完整压缩包。请直接解压。
+set "rc=0"
+goto finish
+
+:check
+"%SystemRoot%\System32\certutil.exe" -hashfile "%~1" SHA256 2>nul | "%SystemRoot%\System32\findstr.exe" /i /x /c:"%~2" >nul
+if not errorlevel 1 exit /b 0
+echo 校验失败，请检查或重新下载 %~1
+exit /b 1
+
+:failed
+if defined draft if exist "%draft%" del /q "%draft%"
+echo 未合并，请检查分卷和剩余磁盘空间。
+:finish
+if defined DB_CP chcp %DB_CP% >nul
+pause
+exit /b %rc%'''
+    return (script.replace('\n', '\r\n')+'\r\n').encode('utf-8')
 
 
 def split(source, dest, expected, volume=2_000_000_000):

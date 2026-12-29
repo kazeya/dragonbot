@@ -3,7 +3,7 @@
 import {spawn,execFile} from 'node:child_process';
 import {existsSync,mkdtempSync,mkdirSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {join,isAbsolute,delimiter} from 'node:path';
+import {basename,dirname,join,isAbsolute,delimiter} from 'node:path';
 import {promisify} from 'node:util';
 import {createInterface} from 'node:readline';
 import {EventEmitter} from 'node:events';
@@ -38,17 +38,32 @@ export function cleanEnvironment(environment=process.env){
   return env;
 }
 let cached;
+// A desktop shortcut does not inherit the Store app's private PATH. Query the
+// current user's registered MSIX package. Never crawl WindowsApps or parse
+// localized diagnostic text, and retain the independent CLI/npm fallback.
+async function storeClient(){
+  const packages=String.raw`HKCU\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages`;
+  const reg=join(process.env.SystemRoot||'C:\\Windows','System32','reg.exe');
+  const query=async(...args)=>(await promisify(execFile)(reg,['query',...args],
+    {windowsHide:true,env:cleanEnvironment(),timeout:3500,maxBuffer:65536})).stdout;
+  const names=await query(packages,'/f','OpenAI.Codex_*__2p2nqsd0c76g0','/k');
+  for(const line of names.split(/\r?\n/)){
+    const name=basename(line.trim());
+    if(!/^OpenAI\.Codex_\d+(?:\.\d+){3}_(?:x64|arm64)__2p2nqsd0c76g0$/i.test(name))continue;
+    const entry=await query(join(packages,name),'/v','PackageRootFolder');
+    const root=entry.match(/^\s*PackageRootFolder\s+REG_SZ\s+(.+?)\s*$/mi)?.[1];
+    if(!root||!isAbsolute(root)||basename(root)!==name||basename(dirname(root)).toLowerCase()!=='windowsapps')continue;
+    const file=join(root,'app','resources','codex.exe');
+    if(existsSync(file))return file;
+  }
+}
 export async function codexPath(){
   if(cached&&existsSync(cached))return cached;
   const candidates=[];
   if(process.platform==='win32'){
-    // Desktop shortcuts do not normally inherit the app's private PATH.
-    const exe=join(process.env.SystemRoot||'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe');
     try{
-      const {stdout}=await promisify(execFile)(exe,['-NoProfile','-NonInteractive','-Command',
-        '[Console]::OutputEncoding=[Text.Encoding]::UTF8; (Get-AppxPackage -Name OpenAI.Codex | Select-Object -First 1).InstallLocation'],
-      {windowsHide:true,env:cleanEnvironment(),timeout:4500,maxBuffer:8192});
-      if(isAbsolute(stdout.trim()))candidates.push(join(stdout.trim(),'app','resources','codex.exe'));
+      const file=await storeClient();
+      if(file)candidates.push(file);
     }catch{}
   }
   const dirs=(process.env.PATH||'').split(delimiter).map(s=>s.replace(/^"|"$/g,''));

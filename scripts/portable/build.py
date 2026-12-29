@@ -22,7 +22,7 @@ def install_env(profile):
         (profile/folder).mkdir(parents=True)
     # Never inherit the developer's personal runtime, shell, registry options
     # or package-manager cache. Only the pinned installer can supply binaries.
-    env.update(PATH=os.pathsep.join(str(windows/p) for p in ['System32', '.', 'System32/WindowsPowerShell/v1.0']),
+    env.update(PATH=os.pathsep.join(str(windows/p) for p in ['System32', '.']),
                USERPROFILE=str(profile), HOMEDRIVE=profile.drive, HOMEPATH=str(profile)[2:], HOME=str(profile),
                TEMP=str(profile/'Temp'), TMP=str(profile/'Temp'), APPDATA=str(profile/'Roaming'),
                LOCALAPPDATA=str(profile/'Local'), npm_config_cache=str(profile/'Local/npm-cache'),

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <Configuration Condition="'$(Configuration)' == ''">Debug</Configuration>
+    <Platform Condition="'$(Platform)' == ''">x64</Platform>
+    <ProjectGuid>{4F66E346-059D-489E-B677-212ED95FB267}</ProjectGuid>
+    <RootNamespace>DragonBot</RootNamespace>
+    <AssemblyName>DragonBot</AssemblyName>
+    <StartupObject>DragonBot.Launcher</StartupObject>
+    <OutputType>WinExe</OutputType>
+    <PlatformTarget>x64</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
+    <CodePage>65001</CodePage>
+    <ApplicationIcon>..\assets\astra.ico</ApplicationIcon>
+    <!-- Keep the desktop next to src/, assets/, local/ and the existing XAML. -->
+    <OutputPath>..\</OutputPath>
+    <IntermediateOutputPath>obj\$(Configuration)\</IntermediateOutputPath>
+    <DebugSymbols Condition="'$(Configuration)' == 'Debug'">true</DebugSymbols>
+    <DebugType Condition="'$(Configuration)' == 'Debug'">full</DebugType>
+    <Optimize Condition="'$(Configuration)' == 'Release'">true</Optimize>
+    <NodeExe Condition="'$(NodeExe)' == '' and Exists('..\local\tools\node-v24.24.0-win-x64\node.exe')">..\local\tools\node-v24.24.0-win-x64\node.exe</NodeExe>
+    <NodeExe Condition="'$(NodeExe)' == ''">node.exe</NodeExe>
+    <RuntimeDir>$(SystemRoot)\Microsoft.NET\Framework64\v4.0.30319</RuntimeDir>
+    <FrameworkPathOverride Condition="!Exists('$(MSBuildProgramFiles32)\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.8\mscorlib.dll')">$(RuntimeDir)</FrameworkPathOverride>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Security" />
+    <Reference Include="System.Web.Extensions" />
+    <Reference Include="System.Xml" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Xaml" />
+    <Reference Include="Microsoft.CSharp" />
+    <Reference Include="WindowsBase;PresentationCore;PresentationFramework;UIAutomationTypes">
+      <HintPath>$(RuntimeDir)\WPF\%(Filename).dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Compile Include="*.cs" />
+    <Compile Include="obj\Bindings.g.cs;obj\Build.g.cs">
+      <AutoGen>True</AutoGen>
+    </Compile>
+    <None Include="panel.xaml" />
+  </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+  <Target Name="GenerateControlBindings" BeforeTargets="CoreCompile">
+    <Exec Command="&quot;$(NodeExe)&quot; ..\scripts\build-launcher.mjs --bindings" />
+  </Target>
+</Project>

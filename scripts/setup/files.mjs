@@ -17,6 +17,7 @@ export function run(file,args,{cwd=projectRoot,env=process.env,quiet=false,label
     if(quiet&&result.stderr)console.error(result.stderr.trimEnd());
     const error=Error(label+'未完成（'+(result.error?.code??result.status??'已中止')+'）');
     error.exitCode=result.status;
+    error.code=result.error?.code;
     throw error;
   }
   return result.stdout?.trim();

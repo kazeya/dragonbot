@@ -1,11 +1,12 @@
 import {existsSync,lstatSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs';
-import {dirname,join,resolve} from 'node:path';
+import {delimiter,dirname,join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createInterface} from 'node:readline/promises';
 import {stdin,stdout} from 'node:process';
 import {installDeps,npmRunner} from './setup/npm.mjs';
 import {github,newer,repository,sourceBranch} from './update/github.mjs';
 import {launcher,prepareLauncher,source,icon} from './build-launcher.mjs';
+import {withUpdateLock} from './update/lock.mjs';
 import {commands,gitUpdate} from './update/git.mjs';
 import {applyArchive,installation,planArchive,workspace} from './update/archive.mjs';
 
@@ -25,13 +26,13 @@ function readDependencies(bytes){
 
 // Download and validate source dependencies before touching the application.
 // Do not install the optional vector engine if the user hasn't selected it.
-export function stageDependencies(root,files,work){
+export function stageDependencies(root,files,work,{desktopSHA256}={}){
   const deps=[];
   // Stage the native entry with the dependencies. A failed build cannot
   // touch the live tree, and a failed update rolls the old EXE back too.
   if(files.has(source)){
     if(!files.has(icon))throw Error('缺少启动图标，未更改文件。');
-    const next=prepareLauncher(root,files.get(source),files.get(icon));
+    const next=prepareLauncher(root,files,{verify:true,desktopSHA256});
     if(next){
       const incoming=join(work.stage,launcher);
       writeFileSync(incoming,next.bytes,{flag:'wx'});
@@ -113,11 +114,11 @@ if(process.argv[1]&&resolve(process.argv[1])===here){
   try{
     const option=process.argv[2]||'';
     if(process.argv.length>3||!['','--yes','--check'].includes(option))throw Error('可选参数为 --check 或 --yes。');
-    if(process.platform==='win32'&&option!=='--check'&&process.env.DRAGONBOT_UPDATE_LOCK!=='held')
-      throw Error('请双击「更新 DragonBot.cmd」更新，以免运行中的程序被覆盖。');
+    process.env.PATH=dirname(process.execPath)+delimiter+(process.env.PATH??'');
     const app=dirname(dirname(here));
     const root=existsSync(join(app,'release.json'))?dirname(app):app;
-    const result=await update(root,{check:option==='--check',approve:option==='--yes'?async()=>true:yes});
+    const run=()=>update(root,{check:option==='--check',approve:option==='--yes'?async()=>true:yes});
+    const result=option==='--check'?await run():await withUpdateLock(run,{interactive:!option});
     if(result==='cancelled')console.log('已取消，原文件未改动。');
   }catch(error){
     console.error('未能完成更新。'+(error.message||'请检查网络和本机文件。'));

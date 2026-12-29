@@ -17,9 +17,9 @@ def cmd(text):
 def launcher(repo):
     # Keep the source distribution's launch flags, quoting and tray handling.
     source = (repo/'启动 DragonBot.cmd').read_text('ascii')
-    if source.count('%~dp0desktop') != 1 or source.count("'panel.ps1'") != 1:
-        raise ValueError('启动入口有变化，请检查绿色版入口')
-    return cmd(source.replace('%~dp0desktop', '%~dp0app\\desktop').replace("'panel.ps1'", "'portable.ps1'"))
+    if 'DragonBot.exe' not in source:
+        raise ValueError('请检查绿色版入口')
+    return cmd(source)
 
 
 CHECK = r'''@echo off
@@ -89,7 +89,7 @@ def finish(repo, build, out, runtime, runtime_index, full):
         add(z, files, index)
         required = {key: val[0] for key, val in index.items() if key.startswith('app/') and
                     (val[0] >= 5_000_000 or key.endswith(('/python.exe', '/python312._pth', '.node', '/runtime.js')) or
-                     key in ('app/desktop/panel.ps1', 'app/desktop/panel.xaml', 'app/src/bridge.mjs',
+                     key in ('app/desktop/panel.xaml', 'app/src/bridge.mjs',
                              'app/node_modules/ws/package.json', 'app/node_modules/qrcode-terminal/package.json'))}
         marker = {'format':1, 'edition':'full' if full else 'lite', 'required':required}
         add(z, {'app/runtime/portable.json':json_bytes(marker)}, index)

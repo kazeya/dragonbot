@@ -37,7 +37,7 @@ def intro(full):
   下载不完整或怀疑解压出错时，双击「工具\\检查文件.cmd」。它只核对随包文件，个人数据不参与校验。
   极简系统若提示缺少 VCRUNTIME140 或 MSVCP140，请使用微软的 Visual C++ x64 运行库。
   https://learn.microsoft.com/zh-cn/cpp/windows/latest-supported-vc-redist
-  若解压工具报路径过长，请将 ZIP 放在磁盘根目录附近，在该目录打开 PowerShell 执行
+  若解压工具报路径过长，请将 ZIP 放在磁盘根目录附近，在该目录打开 命令提示符 执行
   tar.exe -xf .\\DragonBot-Win64-Portable{'' if full else '-Lite'}.zip
 
   使用说明见 app\\docs\\使用说明.md。包内资源各有许可，供个人非商业体验。

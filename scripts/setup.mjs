@@ -1,6 +1,6 @@
 import {createInterface} from 'node:readline';
 import {existsSync} from 'node:fs';
-import {join,resolve} from 'node:path';
+import {delimiter,dirname,join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {projectRoot} from '../src/paths.mjs';
 import {installLauncher} from './build-launcher.mjs';
@@ -239,5 +239,7 @@ async function main(){
   if(!healthy)process.exitCode=1;
 }
 
-if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url)
+if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
+  process.env.PATH=dirname(process.execPath)+delimiter+(process.env.PATH??'');
   main().catch(error=>{console.error('配置未完成。'+error.message);process.exitCode=1;});
+}

@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {copyFileSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,rmSync,writeFileSync} from 'node:fs';
+import {copyFileSync,mkdirSync,mkdtempSync,readdirSync,rmSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {pathToFileURL} from 'node:url';
@@ -45,47 +45,6 @@ test('Portable integrity checks never accept a user data path or alternate strea
   for(const name of ['用户数据/a.dpapi','app/../用户数据/a','app//a','app/X:secret','app/..\\secret',
     'app/./secret','app/\0','C:\\absolute','/app/anything','app/','../private','DragonBot.exe.bak','other.exe'])
     assert.throws(()=>shippedFile(base,name));
-});
-
-test('Windows portable defaults use bundled Node and never opt in to an existing API credential',
-  {skip:process.platform!=='win32'},t=>{
-    const base=fixture(t);
-    const check=[
-      "$ErrorActionPreference='Stop'",
-      '$repo=$env:PORTABLE_TEST',
-      "foreach($part in 'portable','panel','companions','call-center'){",
-      "  $tokens=$null;$errors=$null",
-      "  $path=(Resolve-Path ('desktop/'+$part+'.ps1')).Path",
-      "  $ast=[System.Management.Automation.Language.Parser]::ParseFile($path,[ref]$tokens,[ref]$errors)",
-      "  if($errors){throw $errors[0]}",
-      "  foreach($f in $ast.FindAll({param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -in 'Find-Runtime','New-CompanionRecord'},$true)){",
-      "    . ([scriptblock]::Create($f.Extent.Text))",
-      '  }',
-      '}',
-      '$script:isPortable=$true',
-      "if(Find-Runtime){throw 'leaked system Node'}",
-      "$runtime=Join-Path $repo 'runtime\\node.exe'",
-      "[void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($runtime))",
-      "[IO.File]::WriteAllText($runtime,'placeholder')",
-      "if((Find-Runtime) -ne $runtime){throw 'missed portable runtime'}",
-      "$profile=New-CompanionRecord 'astra' 'Astra'",
-      "if($profile.useEnv -or $profile.useDeepLocal){throw 'implicit credential'}",
-      '$script:isPortable=$false',
-      "$profile=New-CompanionRecord 'astra' 'Astra'",
-      "if(!$profile.useEnv -or !$profile.useDeepLocal){throw 'regular defaults changed'}"
-    ].join('\n');
-    const result=spawnSync('powershell.exe',['-NoLogo','-NoProfile','-NonInteractive','-Command',check],{
-      cwd:projectRoot,env:{SystemRoot:process.env.SystemRoot,PATH:process.env.PATH,PORTABLE_TEST:base},
-      windowsHide:true,timeout:20000,encoding:'utf8'
-    });
-    assert.equal(result.status,0,result.stderr);
-});
-
-test('Portable entrypoint checks extraction before using the panel or initializing a profile',()=>{
-  const source=readFileSync(join(projectRoot,'desktop/portable.ps1'),'utf8');
-  assert.ok(source.indexOf('!$file.Exists')<source.indexOf('CreateDirectory($dataDir)'));
-  assert.ok(source.indexOf('CreateDirectory($dataDir)')<source.indexOf("'panel.ps1'"));
-  assert.doesNotMatch(source,/npm|setup\.mjs|Invoke-WebRequest|SetEnvironmentVariable|Start-BitsTransfer/i);
 });
 
 test('Portable Breeze can initialize the Windows torch cache without inheriting the login',t=>{

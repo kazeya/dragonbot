@@ -7,6 +7,11 @@
 /outputs/
 /offline/
 /work/
+/desktop/obj/
+/desktop/bin/
+*.csproj.user
+*.pdb
+.vs/
 /data/
 /logs/
 /recordings/

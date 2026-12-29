@@ -4,7 +4,7 @@ import {existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync} from 'nod
 import {basename, isAbsolute, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {projectRoot,silverDragon,blueWhale} from '../src/paths.mjs';
-import {releaseLauncher,launcher,source} from './build-launcher.mjs';
+import {releaseLauncher,launcher,desktopCode} from './build-launcher.mjs';
 
 const allowedRoots = new Set([
   '.gitattributes', '.gitignore', 'README.md', 'LICENSE', 'config.example.json',
@@ -31,10 +31,12 @@ export function checkPath(path) {
   if (!allowedFolders.has(parts[0]) || parts.length < 2 ||
       parts.some(p => !/^[\p{L}\p{N}_-][\p{L}\p{N}_. -]*$/u.test(p) ||
         /^(?:node_modules|local|dist|__pycache__|cache|logs|models|data|recordings)$/i.test(p)) ||
-      !(assets.has(path) || path === source || path === 'src/memory/engine/BGE-LICENSE.txt' ||
+      !(assets.has(path) || desktopCode(path) || path === 'desktop/DragonBot.csproj' ||
+        /^tests\/support\/desktop\/[A-Z][A-Za-z0-9]*\.cs$/.test(path) ||
+        path === 'scripts/windows.cmd' || path === 'src/memory/engine/BGE-LICENSE.txt' ||
         path === 'scripts/source-files.json' || /^scripts\/setup\/(?:models\.json|asr-lock\.json|requirements-(?:zh|ja|breeze)\.txt)$/.test(path) ||
         /^src\/memory\/engine\/package(?:-lock)?\.json$/.test(path) ||
-        /\.(?:md|mjs|js|html|css|py|ps1|xaml)$/.test(path))) {
+        /\.(?:md|mjs|js|html|css|py|xaml)$/.test(path))) {
     throw Error('不允许导出的路径 ' + path);
   }
 }

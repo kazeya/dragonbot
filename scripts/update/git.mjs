@@ -1,6 +1,6 @@
 import {spawnSync} from 'node:child_process';
 import {childEnv,gitProgram,sourceBranch} from './github.mjs';
-import {source,icon} from '../build-launcher.mjs';
+import {buildInput} from '../build-launcher.mjs';
 
 const origin=/^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)Silverdragon003\/dragonbot(?:\.git)?\/?$/i;
 const valid=/^[0-9a-f]{40}$/;
@@ -43,8 +43,11 @@ export function gitUpdate(run){
     if(changes.some(n=>/^(?:local|node_modules|recordings|data|\.env)(?:\/|$)/i.test(n)))
       throw Error('远端提交包含本机数据目录，已停止。');
     const locks=new Map();
-    if(changes.includes(source)||changes.includes(icon)){
-      for(const name of [source,icon])locks.set(name,run(['show',latest+':'+name],true));
+    if(changes.some(buildInput)||changes.includes('scripts/build-launcher.mjs')){
+      // Compile a coherent tree including newly added and renamed partial classes.
+      const tree=read('ls-tree','-r','-z','--name-only',latest,'--','desktop','assets/astra.ico');
+      for(const name of tree.split('\0').filter(buildInput))locks.set(name,run(['show',latest+':'+name],true));
+      if(!locks.has('desktop/Launcher.cs'))throw Error('桌面源码不完整，未更改文件。');
     }
     for(const dir of ['','src/memory/engine/']){
       if(!changes.includes(dir+'package-lock.json'))continue;
