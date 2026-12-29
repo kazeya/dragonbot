@@ -40,10 +40,10 @@ test('A moved portable app resolves its own user data without changing a normal 
 
 test('Portable integrity checks never accept a user data path or alternate stream',()=>{
   const base=projectRoot.replace(/[\\/]$/,'');
-  for(const name of ['app/runtime/node.exe','启动 DragonBot.cmd','先读我.txt','工具/检查文件.cmd'])
+  for(const name of ['app/runtime/node.exe','DragonBot.exe','启动 DragonBot.cmd','先读我.txt','工具/检查文件.cmd'])
     assert.equal(shippedFile(base,name),join(base,name));
   for(const name of ['用户数据/a.dpapi','app/../用户数据/a','app//a','app/X:secret','app/..\\secret',
-    'app/./secret','app/\0','C:\\absolute','/app/anything','app/','../private'])
+    'app/./secret','app/\0','C:\\absolute','/app/anything','app/','../private','DragonBot.exe.bak','other.exe'])
     assert.throws(()=>shippedFile(base,name));
 });
 

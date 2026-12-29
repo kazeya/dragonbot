@@ -8,7 +8,7 @@ import {sha256} from '../../scripts/setup/files.mjs';
 import {update,stageDependencies} from '../../scripts/update.mjs';
 import {applyArchive,installation,planArchive,unpack,workspace} from '../../scripts/update/archive.mjs';
 import {commands,gitUpdate} from '../../scripts/update/git.mjs';
-import {github,newer} from '../../scripts/update/github.mjs';
+import {github,newer,sourceBranch} from '../../scripts/update/github.mjs';
 
 const ok=async()=>true,log=()=>{},old='2.1.0',next='2.2.0',sha='a'.repeat(40);
 const sourceList='scripts/source-files.json',receipt='app/release.json';
@@ -47,7 +47,7 @@ function pack(files,dir=files[receipt]?'DragonBot':'dragonbot-01234'){
   return zipSync(Object.fromEntries(Object.entries(files).map(([path,s])=>[dir+'/'+path,Buffer.from(s)])));
 }
 const apiFor=files=>({
-  main:async()=>sha,source:async revision=>{assert.equal(revision,sha);return pack(files);},
+  head:async()=>sha,source:async revision=>{assert.equal(revision,sha);return pack(files);},
   release:async()=>({version:next,file:'windows.zip',bytes:async()=>pack(files)})
 });
 const unchanged=(root,files)=>{
@@ -205,23 +205,23 @@ test('checksum disagreements, altered bytes and redirects outside GitHub stop th
     await assert.rejects(release.bytes(),/校验|不属于 GitHub/);
   }
 });
-test('zipball uses the immutable main SHA and JSON media type and caps download size',async()=>{
+test('zipball pins the EXE branch commit and JSON media type and caps download size',async()=>{
   const c=github('.',{credential:assert.fail,request:async(url,{headers})=>{
     assert.equal(headers.Accept,'application/vnd.github+json');
-    if(url.pathname.endsWith('/git/ref/heads/main'))return Response.json({object:{sha,type:'commit'}});
+    if(url.pathname.endsWith('/git/ref/heads/feature/exe-launcher'))return Response.json({object:{sha,type:'commit'}});
     assert.ok(url.pathname.endsWith('/zipball/'+sha));
     return new Response('over limit',{headers:{'content-length':String(500*1024*1024)}});
   }});
-  await assert.rejects(c.source(await c.main()),/过大/);
+  await assert.rejects(c.source(await c.head()),/过大/);
   assert.throws(()=>c.source('../other'));
 });
-test('git updater rejects unofficial origins, non-main branches and protected paths',async()=>{
-  const run=([key])=>({'rev-parse':'',remote:'https://github.com/other/repo',branch:'main'})[key];
+test('git updater rejects unofficial origins, other branches and protected paths',async()=>{
+  const run=([key])=>({'rev-parse':'',remote:'https://github.com/other/repo',branch:sourceBranch})[key];
   assert.throws(()=>gitUpdate(run),/官方/);
   const good='git@github.com:Silverdragon003/dragonbot.git';
-  assert.throws(()=>gitUpdate(args=>args[0]==='remote'?good:args[0]==='branch'?'topic':run(args)),/main 分支/);
+  assert.throws(()=>gitUpdate(args=>args[0]==='remote'?good:args[0]==='branch'?'main':run(args)),/feature\/exe-launcher 分支/);
   const change=gitUpdate(([key,flag,ref])=>({
-    'rev-parse':flag==='--show-prefix'?'':ref==='HEAD'?'b'.repeat(40):sha,remote:good,branch:'main',
+    'rev-parse':flag==='--show-prefix'?'':ref==='HEAD'?'b'.repeat(40):sha,remote:good,branch:sourceBranch,
     'ls-remote':sha,status:'',fetch:'','merge-base':'',diff:'local/config.json\0'
   })[key]);
   await assert.rejects(change.apply(assert.fail),/本机数据/);
@@ -232,14 +232,14 @@ test('a real isolated Git fast-forward preserves private data, refuses dirty wor
   const remote=commands(upstream),local=commands(root);
   try{remote(['--version']);}catch{t.skip('Git unavailable');return;}
   const commit=run=>{run(['add','-A']);run(['-c','user.name=Tests','-c','user.email=tests@example.invalid','-c','commit.gpgsign=false','commit','-m','test']);};
-  remote(['init','-b','main']);
+  remote(['init','-b',sourceBranch]);
   write(upstream,{'.gitignore':'/local/\n/.dragonbot-update-*/\n','README.md':'old'});
   commit(remote);
   local(['clone',upstream,'.']);
   put(root,'local/settings','private');
   put(upstream,'README.md','new');
   commit(remote);
-  const opts={log,approve:ok,git:args=>args[0]==='remote'?'https://github.com/Silverdragon003/dragonbot.git':local(args)};
+  const opts={log,approve:ok,git:(args,binary)=>args[0]==='remote'?'https://github.com/Silverdragon003/dragonbot.git':local(args,binary)};
   assert.equal(await update(root,{...opts,check:true}),'available');
   put(root,'README.md','mine');
   await assert.rejects(update(root,opts),/未提交/);
@@ -248,6 +248,18 @@ test('a real isolated Git fast-forward preserves private data, refuses dirty wor
   assert.equal(await update(root,opts),'updated');
   assert.equal(local(['rev-parse','HEAD']),remote(['rev-parse','HEAD']));
   unchanged(root,{'README.md':'new','local/settings':'private'});
+  const launcher=Buffer.from('// host\n'),icon=Buffer.from([0,1,2,255,10,0]);
+  put(upstream,'desktop/Launcher.cs',launcher);
+  put(upstream,'assets/astra.ico',icon);
+  commit(remote);
+  let staged=false;
+  assert.equal(await update(root,{...opts,prepare:(_,files)=>{
+    assert.deepEqual(files.get('desktop/Launcher.cs'),launcher);
+    assert.deepEqual(files.get('assets/astra.ico'),icon);
+    staged=true;
+    return [];
+  }}),'updated');
+  assert.ok(staged);
   put(upstream,'README.md','upstream commit');
   commit(remote);
   put(root,'README.md','local commit');

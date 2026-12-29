@@ -41,9 +41,11 @@ def public_files(repo, build, full):
         raise ValueError('Node.js 校验失败')
     subprocess.run([node, 'scripts/source.mjs'], cwd=repo, check=True,
                    creationflags=subprocess.CREATE_NO_WINDOW)
+    exe = subprocess.run([node, 'scripts/build-launcher.mjs', '--stdout'], cwd=repo,
+                         check=True, stdout=subprocess.PIPE, creationflags=subprocess.CREATE_NO_WINDOW).stdout
     names = json.loads((repo/'scripts/source-files.json').read_text('utf-8'))
     result = {
-        '启动 DragonBot.cmd': launcher(repo), '工具/检查文件.cmd': cmd(CHECK),
+        'DragonBot.exe': exe, '启动 DragonBot.cmd': launcher(repo), '工具/检查文件.cmd': cmd(CHECK),
         '先读我.txt': windows_text(intro(full)),
         'app/NOTICE.txt': windows_text(notice(build/'DragonBot', full))
     }
@@ -59,7 +61,7 @@ def public_files(repo, build, full):
             manual = path.read_text('utf-8')
             manual = manual.replace('%LOCALAPPDATA%\\AstraQQ', '用户数据')
             manual = manual.replace('第一次安装请看[项目首页](../README.md#第一次启动)。',
-                '本绿色版双击根目录的 **启动 DragonBot.cmd** 即可使用。文件位置及版本差异见[先读我](../../先读我.txt)。')
+                '本绿色版双击根目录的 **DragonBot.exe** 即可使用。文件位置及版本差异见[先读我](../../先读我.txt)。')
             result['app/'+name] = manual.encode('utf-8')
         elif name == 'README.md':
             result['app/'+name] = ('# DragonBot 绿色版\n\n[开始使用](../先读我.txt) · [功能说明](docs/使用说明.md) · [第三方许可](NOTICE.txt)\n').encode()

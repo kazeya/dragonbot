@@ -4,7 +4,8 @@ import {fileURLToPath} from 'node:url';
 import {createInterface} from 'node:readline/promises';
 import {stdin,stdout} from 'node:process';
 import {installDeps,npmRunner} from './setup/npm.mjs';
-import {github,newer,repository} from './update/github.mjs';
+import {github,newer,repository,sourceBranch} from './update/github.mjs';
+import {launcher,prepareLauncher,source,icon} from './build-launcher.mjs';
 import {commands,gitUpdate} from './update/git.mjs';
 import {applyArchive,installation,planArchive,workspace} from './update/archive.mjs';
 
@@ -26,6 +27,17 @@ function readDependencies(bytes){
 // Do not install the optional vector engine if the user hasn't selected it.
 export function stageDependencies(root,files,work){
   const deps=[];
+  // Stage the native entry with the dependencies. A failed build cannot
+  // touch the live tree, and a failed update rolls the old EXE back too.
+  if(files.has(source)){
+    if(!files.has(icon))throw Error('缺少启动图标，未更改文件。');
+    const next=prepareLauncher(root,files.get(source),files.get(icon));
+    if(next){
+      const incoming=join(work.stage,launcher);
+      writeFileSync(incoming,next.bytes,{flag:'wx'});
+      deps.push({name:launcher,path:next.path,actual:next.actual,incoming,backup:join(work.stage,'old-launcher')});
+    }
+  }
   for(const dir of ['','src/memory/engine/']){
     const name=dir+'package-lock.json',lock=files.get(name);
     if(!lock)continue;
@@ -53,7 +65,7 @@ export async function update(root,{check=false,approve=yes,log=console.log,clien
   const portable=existsSync(join(root,'app','release.json'));
   const checkout=existsSync(join(root,'.git'));
   if(portable&&checkout)throw Error('同时存在两种目录结构，请在解压后的 DragonBot 根目录运行。');
-  log('正在检查 GitHub · '+repository);
+  log('正在检查 GitHub · '+repository+(portable?'':' · '+sourceBranch));
   function apply(plan,finish){
     const work=workspace(root);
     try{
@@ -64,9 +76,9 @@ export async function update(root,{check=false,approve=yes,log=console.log,clien
   if(checkout){
     const change=gitUpdate(git??commands(root));
     if(change.before===change.latest){log('当前已是最新提交 '+change.before.slice(0,8)+'。');return 'current';}
-    log('main  '+change.before.slice(0,8)+' → '+change.latest.slice(0,8));
+    log(sourceBranch+'  '+change.before.slice(0,8)+' → '+change.latest.slice(0,8));
     if(check)return 'available';
-    if(!await approve('仅快进 main，保留本地配置。'))return 'cancelled';
+    if(!await approve('仅快进 '+sourceBranch+'，保留本地配置。'))return 'cancelled';
     await change.apply((files,finish)=>apply({changes:[],files},finish));
   }else{
     client??=github(root);
@@ -84,17 +96,17 @@ export async function update(root,{check=false,approve=yes,log=console.log,clien
       log('正在下载并校验 Windows 压缩包…');
       plan=planArchive(root,current,await release.bytes(),release.version);
     }else{
-      const revision=await client.main();
+      const revision=await client.head();
       log('正在对比 GitHub 源码 '+revision.slice(0,8)+'…');
       plan=planArchive(root,current,await client.source(revision),revision);
       if(!plan.changes.length){log('源码已是最新。');return 'current';}
       log('有 '+(plan.changes.length-1)+' 个程序文件需要更新。');
       if(check)return 'available';
-      if(!await approve(current.first?'首次更新将备份待替换的源码文件，再同步 main。':'同步 main，保留 local 和个人数据。'))return 'cancelled';
+      if(!await approve(current.first?'首次更新将备份待替换的源码文件，再同步 '+sourceBranch+'。':'同步 '+sourceBranch+'，保留 local 和个人数据。'))return 'cancelled';
     }
     apply(plan);
   }
-  log('更新完成。请双击「启动 DragonBot.cmd」打开面板。');
+  log('更新完成。请双击「DragonBot.exe」打开面板。');
   return 'updated';
 }
 if(process.argv[1]&&resolve(process.argv[1])===here){

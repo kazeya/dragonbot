@@ -4,6 +4,7 @@ import {readFileSync,existsSync} from 'node:fs';
 import {sha256} from '../setup/files.mjs';
 
 export const repository='Silverdragon003/dragonbot';
+export const sourceBranch='feature/exe-launcher';
 const api='https://api.github.com/repos/'+repository;
 const hosts=new Set(['api.github.com','codeload.github.com','release-assets.githubusercontent.com',
   'objects.githubusercontent.com','github-releases.githubusercontent.com']);
@@ -92,9 +93,9 @@ export function github(root,{request=fetch,credential=()=>login(root)}={}){
     throw Error('GitHub 下载重定向次数过多。');
   }
   return {
-    async main(){
-      const value=await get('/git/ref/heads/main');
-      if(value.object?.type!=='commit'||!/^[a-f0-9]{40}$/.test(value.object.sha))throw Error('无法识别 main 提交。');
+    async head(){
+      const value=await get('/git/ref/heads/'+sourceBranch);
+      if(value.object?.type!=='commit'||!/^[a-f0-9]{40}$/.test(value.object.sha))throw Error('无法识别 '+sourceBranch+' 提交。');
       return value.object.sha;
     },
     source(sha){

@@ -9,11 +9,16 @@ import {callRanges,captionMenu} from '../../src/calls/call-options.mjs';
 
 test('The Windows launcher stays portable across spaces and non-ASCII installation paths', () => {
   const launcher = readFileSync(join(projectRoot, '启动 DragonBot.cmd'), 'utf8');
-  assert.match(launcher, /set "ASTRA_QQ_DIR=%~dp0desktop"/i);
-  assert.match(launcher, /powershell\.exe" -NoLogo -NoProfile -STA -WindowStyle Hidden/);
-  assert.match(launcher, /--background/);
-  assert.match(launcher, /panel\.ps1/);
-  assert.doesNotMatch(launcher, /[^\x00-\x7F]|DragonBot\.exe|build-desktop|ExecutionPolicy|Astra QQ/i);
+  const [normal,legacy]=launcher.split(/\r?\n:legacy\r?\n/);
+  assert.match(normal,/start "" "%~dp0DragonBot\.exe" --background/);
+  assert.match(normal,/start "" "%~dp0DragonBot\.exe"\r?\n/);
+  assert.doesNotMatch(normal, /powershell|%[*]|panel\.ps1/i);
+  assert.match(legacy,/set "ASTRA_QQ_DIR=%~dp0desktop"/i);
+  assert.doesNotMatch(launcher, /[^\x00-\x7F]|ExecutionPolicy|Astra QQ/i);
+  const host=readFileSync(join(projectRoot,'desktop','Launcher.cs'),'utf8');
+  assert.match(host,/AppDomain\.CurrentDomain\.BaseDirectory/);
+  assert.match(host,/PSThreadOptions\.UseCurrentThread/);
+  assert.doesNotMatch(host,/powershell\.exe|Process\.Start|cmd\.exe|ExecutionPolicy/i);
   const ps = readFileSync(join(projectRoot, 'desktop', 'panel.ps1'), 'utf8');
   const markup = readFileSync(join(projectRoot, 'desktop', 'panel.xaml'), 'utf8');
   assert.doesNotMatch(ps + markup, /深度|ModeDeep|ModeLive|最小化到托盘|打开 Astra QQ/);

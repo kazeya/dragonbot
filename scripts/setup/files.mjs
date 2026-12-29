@@ -6,13 +6,13 @@ import {projectRoot} from '../../src/paths.mjs';
 import {depot,downloadOrder,offlineHint,preferWorking,sourceMode} from './sources.mjs';
 
 // Launch directly, never via cmd.exe. In particular a pasted directory is data.
-export function run(file,args,{cwd=projectRoot,env=process.env,quiet=false,label=basename(file)}={}){
+export function run(file,args,{cwd=projectRoot,env=process.env,quiet=false,label=basename(file),timeout}={}){
   const clean={};
   for(const [name,value] of Object.entries(env)){
     if(/^(?:ASTRA_(?!QQ_LOCAL$)|OPENAI_|QQ_|BILI|CLOUDFLARE_|TUNNEL_|HF_TOKEN|NODE_OPTIONS|NODE_PATH|PYTHONPATH|PYTHONHOME)|(?:API_KEY|SECRET|PASSWORD|ACCESS_TOKEN)$/i.test(name))continue;
     if(!/^(?:GH_TOKEN|GITHUB_TOKEN)$/i.test(name))clean[name]=value;
   }
-  const result=spawnSync(file,args,{cwd,env:clean,windowsHide:true,stdio:quiet?'pipe':'inherit',encoding:'utf8'});
+  const result=spawnSync(file,args,{cwd,env:clean,windowsHide:true,timeout,stdio:quiet?'pipe':'inherit',encoding:'utf8'});
   if(result.error||result.status!==0){
     if(quiet&&result.stderr)console.error(result.stderr.trimEnd());
     const error=Error(label+'未完成（'+(result.error?.code??result.status??'已中止')+'）');

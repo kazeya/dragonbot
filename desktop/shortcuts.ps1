@@ -1,6 +1,6 @@
 ﻿# Startup always points to the launcher next to this installation.
 function Get-DragonLauncher {
-    $launch=Join-Path $launchRoot '启动 DragonBot.cmd'
+    $launch=Join-Path $launchRoot 'DragonBot.exe'
     if(![IO.File]::Exists($launch) -or ([IO.File]::GetAttributes($launch) -band [IO.FileAttributes]::ReparsePoint)){
         throw 'Missing launcher'
     }
@@ -14,7 +14,7 @@ function Get-DragonShortcut([string]$path) {
     return [pscustomobject]@{target=$entry.TargetPath;args=[string]$entry.Arguments;path=$path}
 }
 function New-DragonShortcut([string]$path,[string]$launch,[bool]$background=$false) {
-    if(![IO.File]::Exists($launch) -or [IO.Path]::GetFileName($launch) -ne '启动 DragonBot.cmd' -or
+    if($launch -ne (Get-DragonLauncher) -or
        [IO.Path]::GetExtension($path) -ne '.lnk' -or [IO.File]::Exists($path)){throw 'Invalid shortcut'}
     $folder=[IO.Path]::GetDirectoryName($path)
     $temp=Join-Path $folder ('.dragonbot-'+[guid]::NewGuid().ToString('N')+'.lnk')
@@ -26,7 +26,7 @@ function New-DragonShortcut([string]$path,[string]$launch,[bool]$background=$fal
         $shortcut.Arguments=if($background){'--background'}else{''}
         $shortcut.IconLocation=$iconPath+',0'
         $shortcut.Description=if($background){'登录 Windows 后在系统托盘运行 DragonBot'}else{'打开 DragonBot'}
-        $shortcut.WindowStyle=7
+        $shortcut.WindowStyle=1
         $shortcut.Save()
         $saved=Get-DragonShortcut $temp
         if($saved.target -ne $launch -or $saved.args -ne $shortcut.Arguments){throw 'Shortcut verification'}
@@ -49,7 +49,9 @@ function Get-DragonStartup([string]$folder,[string]$launch) {
     foreach($name in 'DragonBot.lnk','Astra QQ.lnk'){
         $item=Get-DragonShortcut (Join-Path $folder $name)
         if(!$item){continue}
-        if($found -or $item.target -ne $launch -or $item.args -notin @('','--background')){throw 'Conflict'}
+        # Keep recognizing the old shortcut, but never adopt another install.
+        $previous=Join-Path ([IO.Path]::GetDirectoryName($launch)) '启动 DragonBot.cmd'
+        if($found -or $item.target -notin @($launch,$previous) -or $item.args -notin @('','--background')){throw 'Conflict'}
         $found=$item
     }
     return $found
@@ -71,7 +73,7 @@ function Read-AutoStart {
         $uiStartup.IsEnabled=$true
     }catch{
         $uiStartup.IsChecked=$false
-        $uiStartupHint.Text=if($_.Exception.Message -eq 'Conflict'){'启动快捷方式有冲突，未改动'}else{'未找到启动脚本或无法读取启动文件夹'}
+        $uiStartupHint.Text=if($_.Exception.Message -eq 'Conflict'){'启动快捷方式有冲突，未改动'}else{'未找到 DragonBot.exe 或无法读取启动文件夹'}
     }
 }
 function Change-AutoStart {

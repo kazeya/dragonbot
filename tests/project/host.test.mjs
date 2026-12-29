@@ -13,8 +13,9 @@ test('Only the current installation can change its own Windows startup shortcut'
     const folder = mkdtempSync(join(tmpdir(), 'DragonBot 快捷方式 & (links)! '));
     t.after(() => rmSync(folder,{recursive:true,force:true,maxRetries:3}));
     mkdirSync(join(folder,'links'));
-    const launch = join(folder,'启动 DragonBot.cmd');
-    writeFileSync(launch, '@rem Test target; never executed.\r\n');
+    const launch = join(folder,'DragonBot.exe');
+    writeFileSync(launch, 'Test target, never executed.');
+    writeFileSync(join(folder,'启动 DragonBot.cmd'),'@rem Previous target\r\n');
     const script = String.raw`
 $ErrorActionPreference='Stop'
 $launchRoot=$env:DB_TEST_PROFILE
@@ -29,6 +30,7 @@ function Show-Feedback {}
 $uiStartup=[pscustomobject]@{IsChecked=$false; IsEnabled=$false}
 $uiStartupHint=[pscustomobject]@{Text=''}
 $launch=Get-DragonLauncher
+if([IO.Path]::GetFileName($launch) -ne 'DragonBot.exe'){throw 'EXE required'}
 Read-AutoStart
 if(!$uiStartup.IsEnabled -or $uiStartup.IsChecked){throw 'clean profile'}
 $uiStartup.IsChecked=$true
@@ -45,6 +47,9 @@ Change-AutoStart
 if(!$uiStartup.IsEnabled -or $uiStartup.IsChecked -or [IO.File]::Exists($link.path)){throw 'disable'}
 $old=Join-Path $folder 'Astra QQ.lnk'
 New-DragonShortcut $old $launch $false
+$previous=(New-Object -ComObject WScript.Shell).CreateShortcut($old)
+$previous.TargetPath=$env:DB_TEST_OLD
+$previous.Save()
 Read-AutoStart
 if(!$uiStartup.IsChecked -or !$uiStartup.IsEnabled){throw 'legacy'}
 New-DragonShortcut (Join-Path $folder 'DragonBot.lnk') $launch $true
@@ -60,7 +65,8 @@ if($uiStartup.IsEnabled -or (Get-DragonShortcut $old).target -ne $iconPath){thro
 Write-Output 'shortcuts-ok'
 `;
     const result=spawnSync('powershell.exe',['-NoProfile','-NoLogo','-NonInteractive','-Command',script],
-      {cwd:projectRoot,env:{...process.env,DB_TEST_PROFILE:folder,DB_TEST_LINKS:join(folder,'links')},windowsHide:true,encoding:'utf8',timeout:15000});
+      {cwd:projectRoot,env:{...process.env,DB_TEST_PROFILE:folder,DB_TEST_LINKS:join(folder,'links'),
+        DB_TEST_OLD:join(folder,'启动 DragonBot.cmd')},windowsHide:true,encoding:'utf8',timeout:15000});
     assert.equal(result.status,0,result.stderr);
     assert.match(result.stdout,/shortcuts-ok/);
   });

@@ -387,7 +387,7 @@ function Receive-Audition($item){
 $uiCenterTrial.Add_Click({Start-LocalTrial})
 $uiQQVoiceTrial.Add_Click({Start-LocalTrial})
 
-# The hidden Windows PowerShell launcher may inherit a different module path.
+# The embedded PowerShell session may inherit a different module path.
 # Use .NET for the same SHA-256 checks on preview DLLs and voice samples.
 function Get-PanelSha256([string]$path){
     $sha=[Security.Cryptography.SHA256]::Create()

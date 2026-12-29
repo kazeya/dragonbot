@@ -3,6 +3,7 @@ import {existsSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {projectRoot} from '../src/paths.mjs';
+import {installLauncher} from './build-launcher.mjs';
 import {components,installComponent} from './setup/components.mjs';
 import {installDeps,npmRunner,pinRuntime} from './setup/npm.mjs';
 import {run} from './setup/files.mjs';
@@ -218,13 +219,14 @@ async function main(){
   console.log('\n配置基础环境 · Node.js '+process.version);
   if(!existsSync(join(projectRoot,'package-lock.json')))throw Error('缺少 package-lock.json，请完整解压源码。');
   const npm=npmRunner(local);
+  if(installLauncher(projectRoot,{repair:plan.repair}))console.log('已生成 DragonBot.exe。');
   installDeps(projectRoot,npm,local,plan.repair);
   pinRuntime(local,npm);
   const results=await applyOptions(plan.selected,{local,npm,repair:plan.repair});
   console.log('\n检查安装结果');
   let healthy=true;
   try{doctor();}catch{healthy=false;}
-  console.log('\n'+(healthy?'基础环境已就绪。双击「启动 DragonBot.cmd」打开面板。':'基础检查未通过，请先处理上面的缺少项。'));
+  console.log('\n'+(healthy?'基础环境已就绪。双击「DragonBot.exe」打开面板。':'基础检查未通过，请先处理上面的缺少项。'));
   for(const {name,ok,detail} of results)console.log('  '+(ok?'✓ ':'× ')+name+'  '+detail);
   if(results.some(r=>r.ok&&r.key==='ja'))
     console.log('到「通话中心」选「日语」，点「合成试听」听一句问候。已有声线选择会保留。');

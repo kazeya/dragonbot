@@ -4,6 +4,7 @@ import {existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync} from 'nod
 import {basename, isAbsolute, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {projectRoot,silverDragon,blueWhale} from '../src/paths.mjs';
+import {releaseLauncher,launcher,source} from './build-launcher.mjs';
 
 const allowedRoots = new Set([
   '.gitattributes', '.gitignore', 'README.md', 'LICENSE', 'config.example.json',
@@ -30,7 +31,7 @@ export function checkPath(path) {
   if (!allowedFolders.has(parts[0]) || parts.length < 2 ||
       parts.some(p => !/^[\p{L}\p{N}_-][\p{L}\p{N}_. -]*$/u.test(p) ||
         /^(?:node_modules|local|dist|__pycache__|cache|logs|models|data|recordings)$/i.test(p)) ||
-      !(assets.has(path) || path === 'src/memory/engine/BGE-LICENSE.txt' ||
+      !(assets.has(path) || path === source || path === 'src/memory/engine/BGE-LICENSE.txt' ||
         path === 'scripts/source-files.json' || /^scripts\/setup\/(?:models\.json|asr-lock\.json|requirements-(?:zh|ja|breeze)\.txt)$/.test(path) ||
         /^src\/memory\/engine\/package(?:-lock)?\.json$/.test(path) ||
         /\.(?:md|mjs|js|html|css|py|ps1|xaml)$/.test(path))) {
@@ -110,23 +111,28 @@ async function run() {
   if (!process.argv.includes('--zip')) return;
 
   const {zipSync, unzipSync} = await import('fflate');
+  const withLauncher=process.argv.includes('--launcher');
+  const prefix=withLauncher?'DragonBot/':'Astra/';
+  const pin=process.argv.find(arg=>arg.startsWith('--launcher-sha256='))?.split('=')[1];
+  if(pin!==undefined&&!withLauncher)throw Error('指定启动器校验值时需要 --launcher。');
+  if(withLauncher)files.set(launcher,releaseLauncher(files,pin));
   // Only include the exact bytes just checked. Ignore all other files even in
   // a checkout without Git metadata. Stable entry times make builds repeatable.
-  const archive = zipSync(Object.fromEntries([...files].map(([name, data]) => ['Astra/' + name, data])),
+  const archive = zipSync(Object.fromEntries([...files].map(([name, data]) => [prefix + name, data])),
     {level: 9, mtime: new Date(2000, 0, 1)});
   const unpacked = unzipSync(archive);
   if (Object.keys(unpacked).length !== files.size) throw Error('压缩包文件数不符');
   for (const [name, data] of files) {
-    if (!data.equals(unpacked['Astra/' + name])) throw Error('压缩包内容不符 ' + name);
+    if (!data.equals(unpacked[prefix + name])) throw Error('压缩包内容不符 ' + name);
   }
   const dist = join(projectRoot, 'dist');
   mkdirSync(dist, {recursive: true});
   if (lstatSync(dist).isSymbolicLink()) throw Error('dist 不允许是链接');
-  const target = join(dist, 'Astra-source.zip');
+  const target = join(dist, withLauncher?'DragonBot-EXE-Windows-x64-source.zip':'Astra-source.zip');
   const previous = lstatSync(target, {throwIfNoEntry: false});
   if (previous && (!previous.isFile() || previous.nlink > 1)) throw Error('输出文件异常');
   writeFileSync(target, archive);
-  console.log('已生成 dist/Astra-source.zip');
+  console.log('已生成 dist/'+basename(target));
   console.log('SHA-256 ' + createHash('sha256').update(archive).digest('hex'));
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

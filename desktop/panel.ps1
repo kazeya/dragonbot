@@ -1457,8 +1457,8 @@ function Receive-State($item) {
         'badScan' {Set-Display '暂时无法取得二维码' '请确认能连接 q.qq.com，稍后点击重新扫码。'}
         'blocked' {Set-Display 'QQ 拒绝连接' '请在 QQ 开放平台检查机器人是否已上线或处于沙箱模式。'}
         'badVault' {Set-Display '无法读取原绑定' '请用原来的 Windows 账户打开，或点击重新扫码绑定。'}
-        'noDeps' {Set-Display '尚未安装依赖' '请在项目根目录运行 npm ci --ignore-scripts，再重新连接。'}
-        'noNode' {Set-Display '未找到 Node.js' '请安装 Node.js 22 或更新版本，再重新连接。'}
+        'noDeps' {Set-Display '尚未安装依赖' '请运行「安装环境.cmd」，完成后再打开 DragonBot.exe。'}
+        'noNode' {Set-Display '未找到 Node.js' '请运行「安装环境.cmd」配置 Node.js 22 或更新版本，再打开 DragonBot.exe。'}
         default {Set-Display '连接已停止' '点击重新连接即可重试。'}
     }
     if($script:allowAutoOpen -and $phase -in @('qr','pair','chooseBot','noKey','badLogin','badScan','badVault','blocked','failed','memoryError','noNode','noDeps','disconnected')){

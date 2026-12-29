@@ -107,7 +107,7 @@ def split(source, dest, expected, volume=2_000_000_000):
 也可用支持分卷的 7-Zip 直接从 .001 解压。
 
 把 ZIP 完整解压至 NTFS 磁盘上的较短路径。保留原分卷、合并的 ZIP 和程序时建议预留 80 GB。
-双击「启动 DragonBot.cmd」。程序首次打开会创建「用户数据」，不需要安装环境。
+双击「DragonBot.exe」。程序首次打开会创建「用户数据」，不需要安装环境。
 API 需填写自己的密钥。使用 OpenAI 订阅时需自行安装 Codex 并登录。
 请阅读随包的「先读我.txt」和 app\\NOTICE.txt，保留上游署名及各项许可。
 

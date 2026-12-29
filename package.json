@@ -8,7 +8,10 @@
     "node": ">=22"
   },
   "scripts": {
-    "start": "\"启动 DragonBot.cmd\"",
+    "prestart": "node scripts/build-launcher.mjs --if-missing",
+    "start": ".\\DragonBot.exe",
+    "start:legacy": "\"启动 DragonBot.cmd\" --legacy",
+    "build:launcher": "node scripts/build-launcher.mjs",
     "test": "node --test \"tests/**/*.test.mjs\"",
     "setup": "node scripts/setup.mjs",
     "setup:preview": "node scripts/setup-preview.mjs",
@@ -17,7 +20,8 @@
     "doctor": "node scripts/doctor.mjs",
     "update": "\"更新 DragonBot.cmd\"",
     "check": "node scripts/source.mjs && npm test",
-    "pack:source": "node scripts/source.mjs --zip"
+    "pack:source": "node scripts/source.mjs --zip",
+    "pack:exe": "node scripts/source.mjs --zip --launcher"
   },
   "dependencies": {
     "@tencent-connect/qqbot-connector": "1.2.0",

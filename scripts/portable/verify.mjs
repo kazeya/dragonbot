@@ -5,7 +5,7 @@ import {resolve,sep} from 'node:path';
 import {portableRoot} from '../../src/paths.mjs';
 
 export function shippedFile(root, name){
-  if(!/^(?:app\/|工具\/|启动 DragonBot\.cmd$|先读我\.txt$)/u.test(name)||
+  if(!/^(?:app\/|工具\/|DragonBot\.exe$|启动 DragonBot\.cmd$|先读我\.txt$)/u.test(name)||
      name.split('/').some(v=>!v||v==='.'||v==='..'||/[\\:\0]/u.test(v)))throw Error('分发清单包含无效路径');
   const file=resolve(root,name);
   if(!file.startsWith(root+sep))throw Error('路径无效');
@@ -17,7 +17,7 @@ async function check(){
   const base=realpathSync.native(portableRoot);
   const files=JSON.parse(readFileSync(resolve(base,'app/runtime/checksums.json'),'utf8'));
   const count=Object.keys(files).length;
-  if(!files['app/runtime/node.exe']||!files['启动 DragonBot.cmd']||count<100)throw Error('校验清单不完整。');
+  if(!files['app/runtime/node.exe']||!files['DragonBot.exe']||!files['启动 DragonBot.cmd']||count<100)throw Error('校验清单不完整。');
   const checked=new Set([base]);
   let failed=0,done=0,total=0,notify=0;
   console.log('正在核对 '+count+' 个随包文件，不读取个人数据。');
@@ -48,7 +48,7 @@ async function check(){
     }
   }
   if(failed)throw Error('有 '+failed+' 个文件与原包不同。请核对自己改过的文件，必要时重新解压到新目录。');
-  console.log('校验通过，共 '+done+' 个文件。可以双击「启动 DragonBot.cmd」。');
+  console.log('校验通过，共 '+done+' 个文件。可以双击「DragonBot.exe」。');
 }
 if(process.argv[1]&&resolve(process.argv[1])===import.meta.filename)
   check().catch(e=>{console.error(e.message);process.exitCode=1;});

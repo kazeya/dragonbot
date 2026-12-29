@@ -65,7 +65,8 @@ test('Local voice paths have portable defaults and support an authorized referen
 
 test('Export never accepts a personal directory, binary model, login file or credentials', () => {
   for (const path of ['.env', 'local/config.json', 'src/../README.md', 'docs/../x.md', 'assets/voice.wav',
-                      'scripts/config.json', 'src/node_modules/code.js', 'voice/a.pth', 'web/pass.dpapi']) {
+                      'scripts/config.json', 'src/node_modules/code.js', 'voice/a.pth', 'web/pass.dpapi',
+                      'DragonBot.exe', 'desktop/other.cs', 'desktop/Launcher.exe']) {
     assert.throws(() => checkPath(path));
   }
   for (const text of ['sk-' + 'z'.repeat(32), 'appSecret=' + 'z'.repeat(48),
